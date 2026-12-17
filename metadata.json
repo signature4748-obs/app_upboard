@@ -1,0 +1,8 @@
+{
+  "name": "UP Board Arena",
+  "description": "Mobile-first bilingual Hindi & English quiz arena and live exam preparation platform for UP Board Class 10th and Class 12th students, with real-time Firestore leaderboards and an AI-powered Teacher Admin Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,572 @@
+{
+  "entities": {
+    "QuizRoom": {
+      "title": "QuizRoom",
+      "description": "A UP Board Class 10 or 12 chapter quiz room containing bilingual Hindi and English questions, schedule settings, and active status.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "Unique uppercase room identifier (e.g., UP10SCI01).",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"],
+          "description": "Target UP Board class."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Subject name in canonical English key."
+        },
+        "chapterNumber": {
+          "type": "integer",
+          "description": "Chapter number in the UP Board syllabus (1-50)."
+        },
+        "title_hi": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Chapter or quiz title in Hindi Devanagari."
+        },
+        "title_en": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Chapter or quiz title in English."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["live", "practice"],
+          "description": "Live scheduled test or anytime practice mode."
+        },
+        "scheduledDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Scheduled date in YYYY-MM-DD format."
+        },
+        "scheduledTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Scheduled start time in HH:mm 24-hour format."
+        },
+        "timePerQuestion": {
+          "type": "integer",
+          "enum": [15, 30, 45, 60],
+          "description": "Countdown timer seconds per question."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the room is visible and joinable by students."
+        },
+        "questionCount": {
+          "type": "integer",
+          "description": "Count of MCQs in the questions array (1-60)."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Bounded list (1-60) of bilingual MCQ objects."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the admin who created the room."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "roomCode",
+        "classLevel",
+        "subject",
+        "chapterNumber",
+        "title_hi",
+        "title_en",
+        "mode",
+        "scheduledDate",
+        "scheduledTime",
+        "timePerQuestion",
+        "active",
+        "questionCount",
+        "questions",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardAttempt": {
+      "title": "LeaderboardAttempt",
+      "description": "A student's single official scored attempt recorded on a room's real-time leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Authenticated Firebase UID of the student submitting the attempt."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Student full name."
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Student roll number or class ID."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Parent quiz room code."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Total score including speed bonus (0-10000)."
+        },
+        "baseScore": {
+          "type": "integer",
+          "description": "Base accuracy score (0-6000)."
+        },
+        "speedBonus": {
+          "type": "integer",
+          "description": "Speed bonus earned from remaining time (0-5000)."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Number of correctly answered questions (0-60)."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total questions in the quiz (1-60)."
+        },
+        "accuracy": {
+          "type": "integer",
+          "description": "Accuracy percentage (0-100)."
+        },
+        "timeTaken": {
+          "type": "integer",
+          "description": "Total seconds taken to complete the quiz (0-7200)."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of official submission."
+        }
+      },
+      "required": [
+        "userId",
+        "studentName",
+        "rollNumber",
+        "roomCode",
+        "score",
+        "baseScore",
+        "speedBonus",
+        "correctCount",
+        "totalQuestions",
+        "accuracy",
+        "timeTaken",
+        "submittedAt"
+      ]
+    },
+    "ChapterBankDoc": {
+      "title": "ChapterBankDoc",
+      "description": "Permanently cached UP Board syllabus chapter question bank containing up to 150 bilingual MCQs (3-pass exhaustive coverage) for instant zero-lag loading.",
+      "type": "object",
+      "properties": {
+        "chapterKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Deterministic key in class_subject_chapterId format."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"],
+          "description": "Target UP Board class."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Canonical subject key."
+        },
+        "chapterNumber": {
+          "type": "integer",
+          "description": "Chapter number (1-50)."
+        },
+        "title_hi": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Official Hindi chapter title."
+        },
+        "title_en": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Official English chapter title."
+        },
+        "questionCount": {
+          "type": "integer",
+          "description": "Number of stored bilingual MCQs (1-150)."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Bounded list (1-150) of bilingual MCQ objects."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial caching."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "chapterKey",
+        "classLevel",
+        "subject",
+        "chapterNumber",
+        "title_hi",
+        "title_en",
+        "questionCount",
+        "questions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChapterBankMeta": {
+      "title": "ChapterBankMeta",
+      "description": "Lightweight index entry tracking which syllabus chapters are cached in chapter_bank and their exact question count.",
+      "type": "object",
+      "properties": {
+        "chapterKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "chapterNumber": {
+          "type": "integer"
+        },
+        "questionCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "chapterKey",
+        "classLevel",
+        "subject",
+        "chapterNumber",
+        "questionCount",
+        "updatedAt"
+      ]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Authenticated student profile, class preference, practice stats, and recent quiz history keyed by userId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Student display name."
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional student roll number."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"],
+          "description": "Student selected UP Board class."
+        },
+        "totalQuizzesTaken": {
+          "type": "integer",
+          "description": "Total completed practice and live quizzes."
+        },
+        "totalCorrect": {
+          "type": "integer",
+          "description": "Cumulative correct answers."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Cumulative attempted questions."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest single quiz score achieved."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current consecutive daily study streak count (0-36500)."
+        },
+        "longestStreak": {
+          "type": "integer",
+          "description": "Longest consecutive daily study streak achieved (0-36500)."
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "Last local calendar date a quiz was completed (YYYY-MM-DD or empty)."
+        },
+        "recentHistory": {
+          "type": "array",
+          "description": "Bounded list (0-20) of recent quiz completion summaries."
+        },
+        "bookmarkedChapters": {
+          "type": "array",
+          "description": "Bounded list (0-100) of bookmarked syllabus chapterKey identifiers saved for exam revision."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile or stats sync."
+        }
+      },
+      "required": [
+        "userId",
+        "studentName",
+        "rollNumber",
+        "classLevel",
+        "totalQuizzesTaken",
+        "totalCorrect",
+        "totalQuestions",
+        "bestScore",
+        "recentHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized teacher/admin record for accessing the protected Admin Studio.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Verified Google email address of the admin."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of the teacher/admin."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of admin grant."
+        }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
+    "NcertChapterDoc": {
+      "title": "NcertChapterDoc",
+      "description": "Authentic NCERT textbook chapter containing exact in-chapter (intext) questions and chapter-end exercise questions with bilingual step-by-step solutions.",
+      "type": "object",
+      "properties": {
+        "chapterKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "chapterNumber": {
+          "type": "integer"
+        },
+        "title_hi": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "title_en": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "intextCount": {
+          "type": "integer"
+        },
+        "exerciseCount": {
+          "type": "integer"
+        },
+        "intextQuestions": {
+          "type": "array"
+        },
+        "exerciseQuestions": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "chapterKey",
+        "classLevel",
+        "subject",
+        "chapterNumber",
+        "title_hi",
+        "title_en",
+        "intextCount",
+        "exerciseCount",
+        "intextQuestions",
+        "exerciseQuestions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NcertChapterMeta": {
+      "title": "NcertChapterMeta",
+      "description": "Lightweight index entry tracking which NCERT book chapters are cached along with intext and exercise question counts.",
+      "type": "object",
+      "properties": {
+        "chapterKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["10th", "12th"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "chapterNumber": {
+          "type": "integer"
+        },
+        "intextCount": {
+          "type": "integer"
+        },
+        "exerciseCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "chapterKey",
+        "classLevel",
+        "subject",
+        "chapterNumber",
+        "intextCount",
+        "exerciseCount",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/quizzes/{roomCode}": {
+      "schema": { "$ref": "#/entities/QuizRoom" },
+      "description": "Collection of UP Board Class 10 and 12 live/practice quiz rooms keyed by uppercase roomCode."
+    },
+    "/quizzes/{roomCode}/leaderboard/{attemptId}": {
+      "schema": { "$ref": "#/entities/LeaderboardAttempt" },
+      "description": "Official scored student attempts for a given quiz room, keyed by deterministic attemptId."
+    },
+    "/chapter_bank/{chapterKey}": {
+      "schema": { "$ref": "#/entities/ChapterBankDoc" },
+      "description": "Permanent bilingual MCQ question bank per official UP Board syllabus chapter."
+    },
+    "/chapter_bank_meta/{chapterKey}": {
+      "schema": { "$ref": "#/entities/ChapterBankMeta" },
+      "description": "Lightweight chapter cache index for fast Ready (N Qs) badges without transferring full question arrays."
+    },
+    "/students/{userId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Authenticated student profile, class preference, and practice stats keyed by userId."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Allowlisted teacher admin accounts."
+    },
+    "/ncert_chapters/{chapterKey}": {
+      "schema": { "$ref": "#/entities/NcertChapterDoc" },
+      "description": "NCERT book in-chapter and exercise questions with bilingual textbook answers."
+    },
+    "/ncert_chapters_meta/{chapterKey}": {
+      "schema": { "$ref": "#/entities/NcertChapterMeta" },
+      "description": "Lightweight index tracking cached NCERT textbook chapters."
+    }
+  }
+}

@@ -1,0 +1,486 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Global Safety Net (Default Deny)
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Primitives
+    // ===============================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChapterKey(key) {
+      return key is string && key.size() >= 5 && key.size() <= 80 && key.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'signature4748@gmail.com' ||
+        request.auth.token.email == 'akasharyan4748@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ===============================================================
+    // Validation Blueprints
+    // ===============================================================
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.role is string && data.role == 'admin' &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidQuestionMap(q) {
+      return q is map &&
+        q.keys().hasAll(['id', 'question_hi', 'question_en', 'options_hi', 'options_en', 'correctIndex', 'explanation_hi', 'explanation_en']) &&
+        q.keys().hasOnly(['id', 'question_hi', 'question_en', 'options_hi', 'options_en', 'correctIndex', 'explanation_hi', 'explanation_en']) &&
+        q.id is string && q.id.size() >= 1 && q.id.size() <= 64 &&
+        q.question_hi is string && q.question_hi.size() >= 1 && q.question_hi.size() <= 600 &&
+        q.question_en is string && q.question_en.size() >= 1 && q.question_en.size() <= 600 &&
+        q.options_hi is list && q.options_hi.size() == 4 && q.options_hi[0] is string && q.options_hi[0].size() <= 240 &&
+        q.options_en is list && q.options_en.size() == 4 && q.options_en[0] is string && q.options_en[0].size() <= 240 &&
+        q.correctIndex is int && q.correctIndex >= 0 && q.correctIndex <= 3 &&
+        q.explanation_hi is string && q.explanation_hi.size() <= 800 &&
+        q.explanation_en is string && q.explanation_en.size() <= 800;
+    }
+
+    function isValidQuiz(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'mode', 'scheduledDate',
+          'scheduledTime', 'timePerQuestion', 'active',
+          'questionCount', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomCode', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'mode', 'scheduledDate',
+          'scheduledTime', 'timePerQuestion', 'active',
+          'questionCount', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoomCode(data.roomCode) && data.roomCode == roomCode &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+        data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50 &&
+        data.title_hi is string && data.title_hi.size() >= 2 && data.title_hi.size() <= 160 &&
+        data.title_en is string && data.title_en.size() >= 2 && data.title_en.size() <= 160 &&
+        data.mode is string && (data.mode == 'live' || data.mode == 'practice') &&
+        data.scheduledDate is string && data.scheduledDate.size() == 10 && data.scheduledDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.scheduledTime is string && data.scheduledTime.size() == 5 && data.scheduledTime.matches('^\\d{2}:\\d{2}$') &&
+        data.timePerQuestion is int && (data.timePerQuestion == 15 || data.timePerQuestion == 30 || data.timePerQuestion == 45 || data.timePerQuestion == 60) &&
+        data.active is bool &&
+        data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 60 &&
+        isValidQuestionMap(data.questions[0]) &&
+        data.questionCount is int && data.questionCount == data.questions.size() &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAttempt(data, roomCode) {
+      return data.keys().hasAll([
+          'userId', 'studentName', 'rollNumber', 'roomCode', 'score', 'baseScore',
+          'speedBonus', 'correctCount', 'totalQuestions', 'accuracy',
+          'timeTaken', 'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'studentName', 'rollNumber', 'roomCode', 'score', 'baseScore',
+          'speedBonus', 'correctCount', 'totalQuestions', 'accuracy',
+          'timeTaken', 'submittedAt'
+        ]) &&
+        isValidId(data.userId) && data.userId == request.auth.uid &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+        isValidRoomCode(data.roomCode) && data.roomCode == roomCode &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 60 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.totalQuestions &&
+        data.baseScore is int && data.baseScore >= 0 && data.baseScore <= 6000 &&
+        data.speedBonus is int && data.speedBonus >= 0 && data.speedBonus <= 5000 &&
+        data.score is int && data.score == data.baseScore + data.speedBonus && data.score <= 10000 &&
+        data.accuracy is int && data.accuracy >= 0 && data.accuracy <= 100 &&
+        data.timeTaken is int && data.timeTaken >= 0 && data.timeTaken <= 7200 &&
+        data.submittedAt is timestamp && data.submittedAt <= request.time;
+    }
+
+    function isValidChapterBank(data, chapterKey) {
+      return data.keys().hasAll([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'questionCount', 'questions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'questionCount', 'questions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidChapterKey(data.chapterKey) && data.chapterKey == chapterKey &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+        data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50 &&
+        data.title_hi is string && data.title_hi.size() >= 2 && data.title_hi.size() <= 160 &&
+        data.title_en is string && data.title_en.size() >= 2 && data.title_en.size() <= 160 &&
+        data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 150 &&
+        isValidQuestionMap(data.questions[0]) &&
+        data.questionCount is int && data.questionCount == data.questions.size() &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChapterBankMeta(data, chapterKey) {
+      return data.keys().hasAll([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'questionCount', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'questionCount', 'updatedAt'
+        ]) &&
+        isValidChapterKey(data.chapterKey) && data.chapterKey == chapterKey &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+        data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50 &&
+        data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 150 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNcertQuestionMap(q) {
+      return q is map &&
+        q.keys().hasAll([
+          'id', 'label_hi', 'label_en', 'question_hi', 'question_en', 'answer_hi', 'answer_en'
+        ]) &&
+        q.keys().hasOnly([
+          'id', 'label_hi', 'label_en', 'question_hi', 'question_en', 'answer_hi', 'answer_en'
+        ]) &&
+        q.id is string && q.id.size() >= 1 && q.id.size() <= 64 &&
+        q.label_hi is string && q.label_hi.size() >= 1 && q.label_hi.size() <= 80 &&
+        q.label_en is string && q.label_en.size() >= 1 && q.label_en.size() <= 80 &&
+        q.question_hi is string && q.question_hi.size() >= 1 && q.question_hi.size() <= 2500 &&
+        q.question_en is string && q.question_en.size() >= 1 && q.question_en.size() <= 2500 &&
+        q.answer_hi is string && q.answer_hi.size() >= 1 && q.answer_hi.size() <= 3500 &&
+        q.answer_en is string && q.answer_en.size() >= 1 && q.answer_en.size() <= 3500;
+    }
+
+    function isValidNcertChapter(data, chapterKey) {
+      return data.keys().hasAll([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'intextCount', 'exerciseCount',
+          'intextQuestions', 'exerciseQuestions', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'title_hi', 'title_en', 'intextCount', 'exerciseCount',
+          'intextQuestions', 'exerciseQuestions', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidChapterKey(data.chapterKey) && data.chapterKey == chapterKey &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+        data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50 &&
+        data.title_hi is string && data.title_hi.size() >= 2 && data.title_hi.size() <= 160 &&
+        data.title_en is string && data.title_en.size() >= 2 && data.title_en.size() <= 160 &&
+        data.intextQuestions is list && data.intextQuestions.size() <= 60 &&
+        (data.intextQuestions.size() == 0 || isValidNcertQuestionMap(data.intextQuestions[0])) &&
+        data.intextCount is int && data.intextCount == data.intextQuestions.size() &&
+        data.exerciseQuestions is list && data.exerciseQuestions.size() >= 1 && data.exerciseQuestions.size() <= 80 &&
+        isValidNcertQuestionMap(data.exerciseQuestions[0]) &&
+        data.exerciseCount is int && data.exerciseCount == data.exerciseQuestions.size() &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNcertChapterMeta(data, chapterKey) {
+      return data.keys().hasAll([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'intextCount', 'exerciseCount', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chapterKey', 'classLevel', 'subject', 'chapterNumber',
+          'intextCount', 'exerciseCount', 'updatedAt'
+        ]) &&
+        isValidChapterKey(data.chapterKey) && data.chapterKey == chapterKey &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+        data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50 &&
+        data.intextCount is int && data.intextCount >= 0 && data.intextCount <= 60 &&
+        data.exerciseCount is int && data.exerciseCount >= 1 && data.exerciseCount <= 80 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHistoryEntry(entry) {
+      return entry is map &&
+        entry.keys().hasAll(['roomCode', 'title_hi', 'title_en', 'subject', 'score', 'correctCount', 'totalQuestions', 'accuracy', 'playedAt']) &&
+        entry.keys().hasOnly(['roomCode', 'title_hi', 'title_en', 'subject', 'score', 'correctCount', 'totalQuestions', 'accuracy', 'playedAt']) &&
+        entry.roomCode is string && entry.roomCode.size() >= 1 && entry.roomCode.size() <= 96 &&
+        entry.title_hi is string && entry.title_hi.size() >= 1 && entry.title_hi.size() <= 160 &&
+        entry.title_en is string && entry.title_en.size() >= 1 && entry.title_en.size() <= 160 &&
+        entry.subject is string && entry.subject.size() >= 1 && entry.subject.size() <= 40 &&
+        entry.score is int && entry.score >= 0 && entry.score <= 40000 &&
+        entry.correctCount is int && entry.correctCount >= 0 && entry.correctCount <= 200 &&
+        entry.totalQuestions is int && entry.totalQuestions >= 1 && entry.totalQuestions <= 200 &&
+        entry.accuracy is int && entry.accuracy >= 0 && entry.accuracy <= 100 &&
+        entry.playedAt is string && entry.playedAt.size() >= 10 && entry.playedAt.size() <= 40;
+    }
+
+    function isValidStudentRecord(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'studentName', 'rollNumber', 'classLevel',
+          'totalQuizzesTaken', 'totalCorrect', 'totalQuestions',
+          'bestScore', 'recentHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'studentName', 'rollNumber', 'classLevel',
+          'totalQuizzesTaken', 'totalCorrect', 'totalQuestions',
+          'bestScore', 'currentStreak', 'longestStreak', 'lastStudyDate',
+          'recentHistory', 'bookmarkedChapters', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.rollNumber is string && data.rollNumber.size() <= 40 &&
+        data.classLevel is string && (data.classLevel == '10th' || data.classLevel == '12th') &&
+        data.totalQuizzesTaken is int && data.totalQuizzesTaken >= 0 && data.totalQuizzesTaken <= 100000 &&
+        data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 1000000 &&
+        data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 1000000 &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100000 &&
+        (!('currentStreak' in data) || (
+          data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 36500
+        )) &&
+        (!('longestStreak' in data) || (
+          data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 36500
+        )) &&
+        (!('lastStudyDate' in data) || (
+          data.lastStudyDate is string &&
+          data.lastStudyDate.size() <= 10 &&
+          (data.lastStudyDate == '' || data.lastStudyDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        )) &&
+        data.recentHistory is list && data.recentHistory.size() <= 20 &&
+        (data.recentHistory.size() == 0 || isValidHistoryEntry(data.recentHistory[0])) &&
+        (!('bookmarkedChapters' in data) || (
+          data.bookmarkedChapters is list &&
+          data.bookmarkedChapters.size() <= 100 &&
+          (data.bookmarkedChapters.size() == 0 || isValidChapterKey(data.bookmarkedChapters[0]))
+        )) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ===============================================================
+    // Admins Collection
+    // ===============================================================
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming());
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'role']);
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ===============================================================
+    // Authenticated Student Profiles & Practice Stats (Keyed by userId)
+    // ===============================================================
+    match /students/{userId} {
+      allow get: if isValidId(userId) && (
+        (isSignedIn() && request.auth.uid == userId) || isAdmin()
+      );
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidStudentRecord(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidStudentRecord(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentName', 'rollNumber', 'classLevel',
+          'totalQuizzesTaken', 'totalCorrect', 'totalQuestions',
+          'bestScore', 'currentStreak', 'longestStreak', 'lastStudyDate',
+          'recentHistory', 'bookmarkedChapters', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ===============================================================
+    // Permanent Syllabus Question Bank & Lightweight Meta Index
+    // ===============================================================
+    match /chapter_bank/{chapterKey} {
+      allow get: if isSignedIn() && isValidChapterKey(chapterKey);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidChapterKey(chapterKey) &&
+        isValidChapterBank(incoming(), chapterKey);
+
+      allow update: if isAdmin() &&
+        isValidChapterKey(chapterKey) &&
+        isValidChapterBank(incoming(), chapterKey) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title_hi', 'title_en', 'questionCount', 'questions', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidChapterKey(chapterKey);
+    }
+
+    match /chapter_bank_meta/{chapterKey} {
+      allow get: if isSignedIn() && isValidChapterKey(chapterKey);
+      allow list: if isSignedIn() && (resource.data.classLevel == '10th' || resource.data.classLevel == '12th');
+
+      allow create: if isSignedIn() &&
+        isValidChapterKey(chapterKey) &&
+        isValidChapterBankMeta(incoming(), chapterKey) &&
+        existsAfter(/databases/$(database)/documents/chapter_bank/$(chapterKey));
+
+      allow update: if isAdmin() &&
+        isValidChapterKey(chapterKey) &&
+        isValidChapterBankMeta(incoming(), chapterKey) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'questionCount', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidChapterKey(chapterKey);
+    }
+
+    // ===============================================================
+    // Cached NCERT Book In-Chapter & Exercise Questions
+    // ===============================================================
+    match /ncert_chapters/{chapterKey} {
+      allow get: if isSignedIn() && isValidChapterKey(chapterKey);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidChapterKey(chapterKey) &&
+        isValidNcertChapter(incoming(), chapterKey);
+
+      allow update: if isAdmin() &&
+        isValidChapterKey(chapterKey) &&
+        isValidNcertChapter(incoming(), chapterKey) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title_hi', 'title_en', 'intextCount', 'exerciseCount',
+          'intextQuestions', 'exerciseQuestions', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidChapterKey(chapterKey);
+    }
+
+    match /ncert_chapters_meta/{chapterKey} {
+      allow get: if isSignedIn() && isValidChapterKey(chapterKey);
+      allow list: if isSignedIn() && (resource.data.classLevel == '10th' || resource.data.classLevel == '12th');
+
+      allow create: if isSignedIn() &&
+        isValidChapterKey(chapterKey) &&
+        isValidNcertChapterMeta(incoming(), chapterKey) &&
+        existsAfter(/databases/$(database)/documents/ncert_chapters/$(chapterKey));
+
+      allow update: if isAdmin() &&
+        isValidChapterKey(chapterKey) &&
+        isValidNcertChapterMeta(incoming(), chapterKey) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'intextCount', 'exerciseCount', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidChapterKey(chapterKey);
+    }
+
+    // ===============================================================
+    // Quizzes Collection & Leaderboard Subcollection
+    // ===============================================================
+    match /quizzes/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode) && (
+        resource == null ||
+        existing().active == true ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidRoomCode(roomCode) &&
+        isValidQuiz(incoming(), roomCode) &&
+        incoming().createdBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+        isValidRoomCode(roomCode) &&
+        isValidQuiz(incoming(), roomCode) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'classLevel', 'subject', 'chapterNumber', 'title_hi', 'title_en',
+          'mode', 'scheduledDate', 'scheduledTime', 'timePerQuestion',
+          'active', 'questionCount', 'questions', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidRoomCode(roomCode);
+
+      match /leaderboard/{attemptId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(attemptId) && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/quizzes/$(roomCode)) &&
+            get(/databases/$(database)/documents/quizzes/$(roomCode)).data.active == true
+          )
+        );
+
+        allow list: if isSignedIn() && isValidRoomCode(roomCode) && resource.data.roomCode == roomCode && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/quizzes/$(roomCode)) &&
+            get(/databases/$(database)/documents/quizzes/$(roomCode)).data.active == true
+          )
+        );
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(attemptId) &&
+          isValidAttempt(incoming(), roomCode) &&
+          (
+            isAdmin() ||
+            (
+              exists(/databases/$(database)/documents/quizzes/$(roomCode)) &&
+              get(/databases/$(database)/documents/quizzes/$(roomCode)).data.active == true
+            )
+          );
+
+        allow update: if false;
+
+        allow delete: if isAdmin() && isValidRoomCode(roomCode) && isValidId(attemptId);
+      }
+    }
+  }
+}
