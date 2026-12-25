@@ -8,3 +8,11 @@ coverage/
 *-debug.log
 .env*
 !.env.example
+
+# Machine-specific Android configuration and signing material
+local.properties
+google-services.json
+*.keystore
+*.jks
+key.properties
+*service-account*.json
